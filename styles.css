@@ -1,0 +1,94 @@
+* {
+  box-sizing: border-box;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+body {
+  background: #f4f6f9;
+  margin: 0;
+  padding: 2rem;
+  display: flex;
+  justify-content: center;
+}
+
+.container {
+  width: 100%;
+  max-width: 540px;
+  background: #fff;
+  padding: 1.5rem;
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+}
+
+h1 {
+  margin-top: 0;
+}
+
+form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+input[type="text"] {
+  flex: 1;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+
+button {
+  padding: 0.55rem 0.8rem;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  background: #2563eb;
+  color: #fff;
+}
+
+button:hover {
+  opacity: 0.92;
+}
+
+.btn-patch {
+  background: #0d9488;
+}
+
+.btn-put {
+  background: #d97706;
+}
+
+.btn-delete {
+  background: #dc2626;
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+  margin-top: 1rem;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.65rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.completed {
+  text-decoration: line-through;
+  color: #64748b;
+}
+
+.actions {
+  display: flex;
+  gap: 0.35rem;
+}
+
+#status-msg {
+  min-height: 1.2rem;
+  font-size: 0.9rem;
+  color: #475569;
+  margin-top: 0.75rem;
+}
