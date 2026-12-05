@@ -1,29 +1,988 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Lista de tareas - Simulación HTTP</title>
-  <link rel="stylesheet" href="styles.css" />
+  <title>Lista de Tareas - Servidor Externo (REST API Simulator)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* Scrollbar oscuro elegante */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+    @keyframes spin-fast {
+      to { transform: rotate(360deg); }
+    }
+    .animate-spin-fast {
+      animation: spin-fast 0.75s linear infinite;
+    }
+  </style>
 </head>
-<body>
-  <main class="container">
-    <h1>Lista de tareas</h1>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col selection:bg-indigo-500/30 selection:text-indigo-200">
 
-    <form id="task-form">
-      <input
-        type="text"
-        id="task-input"
-        placeholder="Escribe una nueva tarea..."
-        required
-      />
-      <button type="submit">Agregar (POST)</button>
-    </form>
+  <!-- HEADER SUPERIOR: CONTROLES DEL SERVIDOR EXTERNO -->
+  <header class="bg-slate-900/90 backdrop-blur-md border-b border-slate-800 sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      
+      <!-- Identidad del proyecto -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold text-white tracking-tight">REST API Task Manager</h1>
+            <span class="hidden sm:inline-block text-[10px] font-mono-code uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+              Servidor Externo
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 font-mono-code truncate max-w-[260px] sm:max-w-none">
+            https://api.servidor-externo.com/v1/tareas
+          </p>
+        </div>
+      </div>
 
-    <p id="status-msg" aria-live="polite"></p>
-    <ul id="task-list"></ul>
+      <!-- Controles de Red y Estado del Servidor -->
+      <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+        
+        <!-- Selector / Control de Latencia -->
+        <div class="flex items-center gap-2.5 bg-slate-950/80 border border-slate-800 px-3 py-1.5 rounded-xl">
+          <svg class="w-4 h-4 text-sky-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+          </svg>
+          <label for="rango-latencia" class="text-xs text-slate-400 whitespace-nowrap">Latencia:</label>
+          <input
+            type="range"
+            id="rango-latencia"
+            min="150"
+            max="2500"
+            step="50"
+            value="650"
+            class="w-20 sm:w-24 accent-indigo-500 cursor-pointer"
+          />
+          <span id="valor-latencia" class="text-xs font-mono-code font-semibold text-sky-300 w-14 text-right">650ms</span>
+        </div>
+
+        <!-- Indicador LED de Estado -->
+        <div id="badge-estado-servidor" class="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border bg-emerald-500/10 border-emerald-500/30 text-emerald-300 transition-colors">
+          <span id="led-servidor" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)] animate-pulse"></span>
+          <span id="texto-estado-servidor">En línea (200)</span>
+        </div>
+
+        <!-- Botón Simular Caída del Servidor -->
+        <button
+          id="btn-toggle-servidor"
+          class="px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer flex items-center gap-1.5 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border-rose-500/30"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 5.636a9 9 0 010 12.728m0 0l-2.829-2.829m2.829 2.829L21 21M15.536 8.464a5 5 0 010 7.072m0 0l-2.829-2.829m-4.243 2.829a4.978 4.978 0 01-1.414-2.83m-1.414 5.658a9 9 0 01-2.167-9.238m7.824 2.167a1 1 0 111.414 1.414m-1.414-1.414L3 3"></path>
+          </svg>
+          <span id="texto-btn-servidor">Simular Caída (500)</span>
+        </button>
+
+      </div>
+    </div>
+  </header>
+
+  <!-- CONTENIDO PRINCIPAL: 2 PANELES -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- ===================================================================== -->
+    <!-- PANEL IZQUIERDO: FRONTEND / CLIENTE                                   -->
+    <!-- ===================================================================== -->
+    <section class="lg:col-span-6 flex flex-col gap-5">
+      
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl relative overflow-hidden">
+        
+        <!-- Encabezado de la tarjeta cliente -->
+        <div class="flex items-center justify-between gap-2 mb-5">
+          <div>
+            <span class="text-[11px] font-mono-code uppercase tracking-wider text-indigo-400 font-semibold">Cliente Frontend</span>
+            <h2 class="text-xl font-bold text-white">Lista de Tareas</h2>
+          </div>
+          <div class="flex items-center gap-2">
+            <button
+              id="btn-sincronizar"
+              title="Ejecutar petición GET para refrescar datos desde el servidor"
+              class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+              </svg>
+              <span>GET</span>
+            </button>
+            <span id="contador-pendientes" class="text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 border border-slate-700/80">
+              0 pendientes
+            </span>
+          </div>
+        </div>
+
+        <!-- BANNER DE INDICADOR DE CARGA (SPINNER DE RED) -->
+        <div id="banner-cargando" class="hidden mb-4 px-4 py-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-200 text-xs font-medium items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="w-4 h-4 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin-fast"></span>
+            <span id="texto-cargando">Conectando con servidor externo...</span>
+          </div>
+          <span class="font-mono-code text-[11px] text-indigo-300">await fetch()</span>
+        </div>
+
+        <!-- BANNER DE ERROR HTTP (CUANDO EL SERVIDOR ESTÁ CAÍDO) -->
+        <div id="banner-error" class="hidden mb-4 p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs space-y-1">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2 font-bold text-rose-300">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+              </svg>
+              <span id="titulo-error-http">Error 500: Internal Server Error</span>
+            </div>
+            <button id="btn-cerrar-error" class="text-rose-300 hover:text-white text-xs underline cursor-pointer">Cerrar</button>
+          </div>
+          <p id="detalle-error-http" class="text-rose-200/80 pl-6">
+            El servidor externo no pudo procesar la solicitud. Vuelve a activar el servidor en la barra superior e intenta de nuevo.
+          </p>
+        </div>
+
+        <!-- FORMULARIO AGREGAR TAREA (POST) -->
+        <form id="form-nueva-tarea" class="flex flex-col sm:flex-row gap-2.5 mb-5">
+          <div class="flex-1 flex gap-2">
+            <input
+              type="text"
+              id="input-nueva-tarea"
+              placeholder="Ej. Implementar manejo de errores con try/catch..."
+              class="flex-1 px-4 py-2.5 text-sm bg-slate-950 border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition"
+              required
+            />
+            <select
+              id="select-prioridad-nueva"
+              aria-label="Prioridad"
+              class="px-3 py-2.5 text-xs font-medium bg-slate-950 border border-slate-800 rounded-xl text-slate-300 focus:outline-none focus:border-indigo-500 cursor-pointer"
+            >
+              <option value="media">Media</option>
+              <option value="alta">Alta</option>
+              <option value="baja">Baja</option>
+            </select>
+          </div>
+          <button
+            type="submit"
+            id="btn-submit-post"
+            class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl shadow-lg shadow-indigo-600/20 transition flex items-center justify-center gap-2 cursor-pointer shrink-0"
+          >
+            <span>Agregar</span>
+            <span class="text-[10px] font-mono-code bg-indigo-950/60 border border-indigo-400/30 px-1.5 py-0.5 rounded">POST</span>
+          </button>
+        </form>
+
+        <!-- FILTROS DE VISUALIZACIÓN -->
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-4 text-xs">
+          <div class="flex gap-1.5" id="contenedor-filtros">
+            <button data-filtro="todas" class="btn-filtro px-3 py-1.5 rounded-lg font-medium bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 transition cursor-pointer">
+              Todas
+            </button>
+            <button data-filtro="pendientes" class="btn-filtro px-3 py-1.5 rounded-lg font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition cursor-pointer">
+              Pendientes
+            </button>
+            <button data-filtro="completadas" class="btn-filtro px-3 py-1.5 rounded-lg font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition cursor-pointer">
+              Completadas
+            </button>
+          </div>
+          <span class="text-[11px] text-slate-500 hidden sm:inline">Doble clic en texto para PATCH rápido</span>
+        </div>
+
+        <!-- LISTA DE TAREAS -->
+        <ul id="lista-tareas" class="space-y-2.5 min-h-[260px]">
+          <!-- Renderizado dinámico -->
+        </ul>
+
+      </div>
+
+      <!-- Tarjeta informativa de referencia rápida -->
+      <div class="bg-slate-900/70 border border-slate-800/80 rounded-2xl p-4">
+        <h3 class="text-[11px] font-mono-code uppercase tracking-wider text-slate-400 mb-3">Operaciones REST implementadas en el cliente</h3>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          <div class="p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/20">
+            <span class="font-mono-code font-bold text-sky-400 block">GET</span>
+            <span class="text-slate-400 text-[11px]">Obtener colección</span>
+          </div>
+          <div class="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+            <span class="font-mono-code font-bold text-emerald-400 block">POST</span>
+            <span class="text-slate-400 text-[11px]">Crear recurso (201)</span>
+          </div>
+          <div class="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20">
+            <span class="font-mono-code font-bold text-amber-400 block">PATCH / PUT</span>
+            <span class="text-slate-400 text-[11px]">Parcial vs Completo</span>
+          </div>
+          <div class="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20">
+            <span class="font-mono-code font-bold text-rose-400 block">DELETE</span>
+            <span class="text-slate-400 text-[11px]">Eliminar por ID</span>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- PANEL DERECHO: INSPECTOR DE RED Y BASE DE DATOS REMOTA                -->
+    <!-- ===================================================================== -->
+    <section class="lg:col-span-6 flex flex-col gap-5">
+
+      <!-- 1. CONSOLA NETWORK / INSPECTOR HTTP -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl flex flex-col h-[350px]">
+        <div class="px-4 py-3 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <div class="flex gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-500/80"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400/80"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500/80"></span>
+            </div>
+            <span class="text-xs font-semibold text-slate-200">Network / Consola HTTP</span>
+            <span id="contador-peticiones" class="text-[10px] font-mono-code px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">
+              0 req
+            </span>
+          </div>
+          <button
+            id="btn-limpiar-consola"
+            class="text-[11px] text-slate-400 hover:text-white px-2.5 py-1 rounded-lg hover:bg-slate-800 transition cursor-pointer"
+          >
+            Limpiar logs
+          </button>
+        </div>
+
+        <div id="consola-network" class="p-4 overflow-y-auto space-y-3 flex-1 font-mono-code text-xs">
+          <!-- Logs HTTP dinámicos -->
+        </div>
+      </div>
+
+      <!-- 2. BASE DE DATOS REMOTA EN TIEMPO REAL -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl flex flex-col flex-1 min-h-[260px]">
+        <div class="px-4 py-3 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"></path>
+            </svg>
+            <span class="text-xs font-semibold text-slate-200">Base de Datos Remota (JSON)</span>
+          </div>
+          <button
+            id="btn-reiniciar-db"
+            class="text-[11px] font-medium text-indigo-400 hover:text-indigo-300 px-2.5 py-1 rounded-lg hover:bg-indigo-500/10 transition cursor-pointer"
+          >
+            Reiniciar BD
+          </button>
+        </div>
+
+        <div class="p-4 overflow-auto flex-1 bg-slate-950/50">
+          <pre id="visor-db-remota" class="font-mono-code text-xs text-emerald-300/95 leading-relaxed"></pre>
+        </div>
+      </div>
+
+    </section>
   </main>
 
-  <script src="app.js"></script>
+  <!-- ===================================================================== -->
+  <!-- MODAL PARA EDICIÓN COMPLETA (PUT) O PARCIAL (PATCH)                   -->
+  <!-- ===================================================================== -->
+  <div id="modal-edicion" class="fixed inset-0 bg-slate-950/75 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-white">Actualizar Recurso en Servidor</h3>
+          <p class="text-xs text-slate-400">Compara el envío parcial (PATCH) frente al reemplazo total (PUT)</p>
+        </div>
+        <span id="modal-badge-id" class="font-mono-code text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-indigo-300 border border-slate-700">
+          ID: 1
+        </span>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label for="modal-input-texto" class="block text-xs font-medium text-slate-300 mb-1">Descripción de la tarea</label>
+          <input
+            type="text"
+            id="modal-input-texto"
+            class="w-full px-3.5 py-2.5 text-sm bg-slate-950 border border-slate-700 rounded-xl text-white focus:outline-none focus:border-indigo-500"
+          />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="modal-select-prioridad" class="block text-xs font-medium text-slate-300 mb-1">Prioridad</label>
+            <select
+              id="modal-select-prioridad"
+              class="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-700 rounded-xl text-slate-200 focus:outline-none focus:border-indigo-500"
+            >
+              <option value="baja">Baja</option>
+              <option value="media">Media</option>
+              <option value="alta">Alta</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="modal-select-estado" class="block text-xs font-medium text-slate-300 mb-1">Estado</label>
+            <select
+              id="modal-select-estado"
+              class="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-700 rounded-xl text-slate-200 focus:outline-none focus:border-indigo-500"
+            >
+              <option value="false">Pendiente</option>
+              <option value="true">Completada</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-end gap-2">
+        <button
+          id="btn-modal-cancelar"
+          class="px-3.5 py-2 text-xs font-medium text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition cursor-pointer"
+        >
+          Cancelar
+        </button>
+        <button
+          id="btn-modal-patch"
+          title="Envía solo los campos modificados"
+          class="px-3.5 py-2 text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-xl transition cursor-pointer"
+        >
+          Guardar (PATCH)
+        </button>
+        <button
+          id="btn-modal-put"
+          title="Reemplaza el objeto completo en el servidor"
+          class="px-3.5 py-2 text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white rounded-xl shadow-md transition cursor-pointer"
+        >
+          Reemplazar Todo (PUT)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CONFIGURACIÓN Y ESTADO DEL SERVIDOR EXTERNO SIMULADO
+    // =========================================================================
+    const BASE_URL = 'https://api.servidor-externo.com/v1/tareas';
+
+    const estadoInicialBD = [
+      { id: '101', texto: 'Diseñar arquitectura REST con métodos HTTP', completada: true, prioridad: 'alta' },
+      { id: '102', texto: 'Implementar petición GET con indicador de carga', completada: true, prioridad: 'media' },
+      { id: '103', texto: 'Probar actualización parcial con PATCH', completada: false, prioridad: 'alta' },
+      { id: '104', texto: 'Simular caída del servidor (Error 500)', completada: false, prioridad: 'baja' }
+    ];
+
+    let baseDeDatosRemota = JSON.parse(JSON.stringify(estadoInicialBD));
+    let servidorEnLinea = true;
+    let latenciaRedMs = 650;
+    let filtroActivo = 'todas';
+    let totalPeticiones = 0;
+    let idTareaEnEdicion = null;
+
+    // Referencias DOM
+    const listaTareasEl = document.getElementById('lista-tareas');
+    const consolaNetworkEl = document.getElementById('consola-network');
+    const visorDbRemotaEl = document.getElementById('visor-db-remota');
+    const bannerCargandoEl = document.getElementById('banner-cargando');
+    const textoCargandoEl = document.getElementById('texto-cargando');
+    const bannerErrorEl = document.getElementById('banner-error');
+    const tituloErrorHttpEl = document.getElementById('titulo-error-http');
+    const detalleErrorHttpEl = document.getElementById('detalle-error-http');
+    const contadorPendientesEl = document.getElementById('contador-pendientes');
+    const contadorPeticionesEl = document.getElementById('contador-peticiones');
+
+    // =========================================================================
+    // 2. MOTOR DEL SERVIDOR EXTERNO (SIMULA FETCH REAL CON LATENCIA Y ERRORES)
+    // =========================================================================
+    const servidorExternoFetch = async (url, opciones = {}) => {
+      const metodo = (opciones.method || 'GET').toUpperCase();
+      const inicio = performance.now();
+
+      // Mostrar spinner en el cliente
+      mostrarCargando(true, `Enviando ${metodo} a servidor externo...`);
+      ocultarError();
+
+      // Simular latencia de red configurada por el usuario (+/- 10% variación realista)
+      const variacion = Math.floor(latenciaRedMs * 0.1 * (Math.random() * 2 - 1));
+      const tiempoEspera = Math.max(100, latenciaRedMs + variacion);
+      await new Promise(resolve => setTimeout(resolve, tiempoEspera));
+
+      const duracionMs = Math.round(performance.now() - inicio);
+      const payloadEnviado = opciones.body ? JSON.parse(opciones.body) : null;
+
+      // Si el servidor está simulando caída -> Error 500
+      if (!servidorEnLinea) {
+        mostrarCargando(false);
+        const errorPayload = {
+          error: 'Internal Server Error',
+          message: 'La conexión con la base de datos remota fue rechazada.',
+          timestamp: new Date().toISOString()
+        };
+        registrarEnConsolaNetwork({
+          metodo,
+          url,
+          status: 500,
+          statusText: '500 Error',
+          duracionMs,
+          payloadEnviado,
+          payloadRecibido: errorPayload
+        });
+        throw new Error('Error 500: Internal Server Error');
+      }
+
+      // Extraer ID de la URL si existe
+      const segmentoFinal = url.replace(BASE_URL, '').replace('/', '');
+      const id = segmentoFinal || null;
+
+      let status = 200;
+      let statusText = '200 OK';
+      let respuestaData = null;
+
+      // Rutas REST del servidor simulado
+      if (metodo === 'GET') {
+        respuestaData = JSON.parse(JSON.stringify(baseDeDatosRemota));
+      } else if (metodo === 'POST') {
+        const nuevoId = baseDeDatosRemota.length > 0
+          ? String(Math.max(...baseDeDatosRemota.map(t => Number(t.id))) + 1)
+          : '101';
+        const nuevaTarea = {
+          id: nuevoId,
+          texto: payloadEnviado.texto,
+          completada: Boolean(payloadEnviado.completada),
+          prioridad: payloadEnviado.prioridad || 'media'
+        };
+        baseDeDatosRemota.push(nuevaTarea);
+        status = 201;
+        statusText = '201 Created';
+        respuestaData = nuevaTarea;
+      } else if (metodo === 'PATCH' && id) {
+        const index = baseDeDatosRemota.findIndex(t => t.id === id);
+        if (index === -1) {
+          mostrarCargando(false);
+          throw new Error('Error 404: Recurso no encontrado');
+        }
+        baseDeDatosRemota[index] = { ...baseDeDatosRemota[index], ...payloadEnviado };
+        respuestaData = baseDeDatosRemota[index];
+      } else if (metodo === 'PUT' && id) {
+        const index = baseDeDatosRemota.findIndex(t => t.id === id);
+        if (index === -1) {
+          mostrarCargando(false);
+          throw new Error('Error 404: Recurso no encontrado');
+        }
+        baseDeDatosRemota[index] = {
+          id,
+          texto: payloadEnviado.texto,
+          completada: Boolean(payloadEnviado.completada),
+          prioridad: payloadEnviado.prioridad || 'media'
+        };
+        respuestaData = baseDeDatosRemota[index];
+      } else if (metodo === 'DELETE' && id) {
+        baseDeDatosRemota = baseDeDatosRemota.filter(t => t.id !== id);
+        respuestaData = { deleted: true, id };
+      }
+
+      mostrarCargando(false);
+      actualizarVisorBD();
+
+      registrarEnConsolaNetwork({
+        metodo,
+        url,
+        status,
+        statusText,
+        duracionMs,
+        payloadEnviado,
+        payloadRecibido: respuestaData
+      });
+
+      return {
+        ok: true,
+        status,
+        json: async () => respuestaData
+      };
+    };
+
+    // =========================================================================
+    // 3. FUNCIONES DEL CLIENTE (CRUD CON ASYNC/AWAIT Y TRY/CATCH)
+    // =========================================================================
+
+    // GET: Obtener todas las tareas
+    const obtenerTareas = async () => {
+      try {
+        const res = await servidorExternoFetch(BASE_URL, { method: 'GET' });
+        const tareas = await res.json();
+        renderizarTareas(tareas);
+      } catch (error) {
+        mostrarError(error.message, 'No se pudieron sincronizar las tareas desde el servidor externo.');
+      }
+    };
+
+    // POST: Crear nueva tarea
+    document.getElementById('form-nueva-tarea').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = document.getElementById('input-nueva-tarea');
+      const selectPrioridad = document.getElementById('select-prioridad-nueva');
+      const texto = input.value.trim();
+      if (!texto) return;
+
+      const nuevaTarea = {
+        texto,
+        completada: false,
+        prioridad: selectPrioridad.value
+      };
+
+      try {
+        await servidorExternoFetch(BASE_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nuevaTarea)
+        });
+        input.value = '';
+        renderizarTareas(baseDeDatosRemota);
+      } catch (error) {
+        mostrarError(error.message, 'No se pudo guardar la nueva tarea en la base de datos remota.');
+      }
+    });
+
+    // PATCH rápido (completar) y DELETE (eliminar)
+    listaTareasEl.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-accion]');
+      if (!btn) return;
+
+      const id = btn.dataset.id;
+      const accion = btn.dataset.accion;
+      const tarea = baseDeDatosRemota.find(t => t.id === id);
+      if (!tarea) return;
+
+      // PATCH: Cambiar estado completada
+      if (accion === 'toggle') {
+        try {
+          await servidorExternoFetch(`${BASE_URL}/${id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ completada: !tarea.completada })
+          });
+          renderizarTareas(baseDeDatosRemota);
+        } catch (error) {
+          mostrarError(error.message, `Falló la actualización parcial (PATCH) de la tarea #${id}.`);
+        }
+      }
+
+      // Abrir Modal para PATCH o PUT
+      if (accion === 'editar') {
+        abrirModalEdicion(tarea);
+      }
+
+      // DELETE: Eliminar tarea
+      if (accion === 'eliminar') {
+        try {
+          await servidorExternoFetch(`${BASE_URL}/${id}`, {
+            method: 'DELETE'
+          });
+          renderizarTareas(baseDeDatosRemota);
+        } catch (error) {
+          mostrarError(error.message, `No se pudo eliminar la tarea #${id} en el servidor.`);
+        }
+      }
+    });
+
+    // Doble clic en el texto para edición rápida inline con PATCH
+    listaTareasEl.addEventListener('dblclick', (e) => {
+      const textoEl = e.target.closest('[data-texto-id]');
+      if (!textoEl) return;
+
+      const id = textoEl.dataset.textoId;
+      const tarea = baseDeDatosRemota.find(t => t.id === id);
+      if (!tarea) return;
+
+      const inputInline = document.createElement('input');
+      inputInline.type = 'text';
+      inputInline.value = tarea.texto;
+      inputInline.className = 'w-full px-2.5 py-1 text-sm bg-slate-950 border border-indigo-500 rounded-lg text-white focus:outline-none';
+
+      textoEl.replaceWith(inputInline);
+      inputInline.focus();
+
+      const guardarInline = async () => {
+        const nuevoTexto = inputInline.value.trim();
+        if (nuevoTexto && nuevoTexto !== tarea.texto) {
+          try {
+            await servidorExternoFetch(`${BASE_URL}/${id}`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ texto: nuevoTexto })
+            });
+          } catch (error) {
+            mostrarError(error.message, 'Error al guardar edición rápida con PATCH.');
+          }
+        }
+        renderizarTareas(baseDeDatosRemota);
+      };
+
+      inputInline.addEventListener('blur', guardarInline);
+      inputInline.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') inputInline.blur();
+        if (ev.key === 'Escape') renderizarTareas(baseDeDatosRemota);
+      });
+    });
+
+    // =========================================================================
+    // 4. MODAL DE EDICIÓN (PATCH VS PUT)
+    // =========================================================================
+    const modalEdicion = document.getElementById('modal-edicion');
+    const modalInputTexto = document.getElementById('modal-input-texto');
+    const modalSelectPrioridad = document.getElementById('modal-select-prioridad');
+    const modalSelectEstado = document.getElementById('modal-select-estado');
+
+    const abrirModalEdicion = (tarea) => {
+      idTareaEnEdicion = tarea.id;
+      document.getElementById('modal-badge-id').textContent = `ID: #${tarea.id}`;
+      modalInputTexto.value = tarea.texto;
+      modalSelectPrioridad.value = tarea.prioridad;
+      modalSelectEstado.value = String(tarea.completada);
+      modalEdicion.classList.remove('hidden');
+      modalEdicion.classList.add('flex');
+      modalInputTexto.focus();
+    };
+
+    const cerrarModalEdicion = () => {
+      modalEdicion.classList.add('hidden');
+      modalEdicion.classList.remove('flex');
+      idTareaEnEdicion = null;
+    };
+
+    document.getElementById('btn-modal-cancelar').addEventListener('click', cerrarModalEdicion);
+
+    // Guardar con PATCH (envía solo los campos que cambiaron)
+    document.getElementById('btn-modal-patch').addEventListener('click', async () => {
+      if (!idTareaEnEdicion) return;
+      const tareaOriginal = baseDeDatosRemota.find(t => t.id === idTareaEnEdicion);
+      if (!tareaOriginal) return;
+
+      const nuevoTexto = modalInputTexto.value.trim();
+      const nuevaPrioridad = modalSelectPrioridad.value;
+      const nuevoEstado = modalSelectEstado.value === 'true';
+
+      const cambiosParciales = {};
+      if (nuevoTexto && nuevoTexto !== tareaOriginal.texto) cambiosParciales.texto = nuevoTexto;
+      if (nuevaPrioridad !== tareaOriginal.prioridad) cambiosParciales.prioridad = nuevaPrioridad;
+      if (nuevoEstado !== tareaOriginal.completada) cambiosParciales.completada = nuevoEstado;
+
+      // Si no cambió nada, enviamos al menos el texto actual como demostración de PATCH
+      if (Object.keys(cambiosParciales).length === 0) {
+        cambiosParciales.texto = nuevoTexto || tareaOriginal.texto;
+      }
+
+      const id = idTareaEnEdicion;
+      cerrarModalEdicion();
+
+      try {
+        await servidorExternoFetch(`${BASE_URL}/${id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(cambiosParciales)
+        });
+        renderizarTareas(baseDeDatosRemota);
+      } catch (error) {
+        mostrarError(error.message, 'Error al ejecutar PATCH en el servidor.');
+      }
+    });
+
+    // Reemplazar todo con PUT (envía el objeto completo)
+    document.getElementById('btn-modal-put').addEventListener('click', async () => {
+      if (!idTareaEnEdicion) return;
+      const nuevoTexto = modalInputTexto.value.trim();
+      if (!nuevoTexto) return;
+
+      const objetoCompleto = {
+        id: idTareaEnEdicion,
+        texto: nuevoTexto,
+        completada: modalSelectEstado.value === 'true',
+        prioridad: modalSelectPrioridad.value
+      };
+
+      const id = idTareaEnEdicion;
+      cerrarModalEdicion();
+
+      try {
+        await servidorExternoFetch(`${BASE_URL}/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(objetoCompleto)
+        });
+        renderizarTareas(baseDeDatosRemota);
+      } catch (error) {
+        mostrarError(error.message, 'Error al ejecutar PUT en el servidor.');
+      }
+    });
+
+    // =========================================================================
+    // 5. RENDERIZADO DE UI, CONSOLA NETWORK Y VISOR DE BASE DE DATOS
+    // =========================================================================
+    const renderizarTareas = (tareas) => {
+      listaTareasEl.innerHTML = '';
+
+      const pendientes = tareas.filter(t => !t.completada).length;
+      contadorPendientesEl.textContent = `${pendientes} pendiente${pendientes === 1 ? '' : 's'}`;
+
+      const filtradas = tareas.filter(t => {
+        if (filtroActivo === 'pendientes') return !t.completada;
+        if (filtroActivo === 'completadas') return t.completada;
+        return true;
+      });
+
+      if (filtradas.length === 0) {
+        listaTareasEl.innerHTML = `
+          <li class="py-12 px-4 text-center border border-dashed border-slate-800 rounded-2xl text-slate-500 text-xs">
+            No hay tareas para mostrar en esta vista.
+          </li>
+        `;
+        return;
+      }
+
+      const badgesPrioridad = {
+        alta: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+        media: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+        baja: 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+      };
+
+      filtradas.forEach(tarea => {
+        const li = document.createElement('li');
+        li.className = `group flex items-center justify-between gap-3 p-3.5 rounded-xl border transition ${
+          tarea.completada
+            ? 'bg-slate-950/50 border-slate-800/70'
+            : 'bg-slate-950/90 border-slate-800 hover:border-indigo-500/40'
+        }`;
+
+        li.innerHTML = `
+          <div class="flex items-center gap-3 flex-1 min-w-0">
+            <button
+              data-accion="toggle"
+              data-id="${tarea.id}"
+              title="Alternar estado (PATCH)"
+              class="w-5 h-5 rounded-md border flex items-center justify-center transition cursor-pointer shrink-0 ${
+                tarea.completada
+                  ? 'bg-emerald-500 border-emerald-500 text-slate-950'
+                  : 'border-slate-600 hover:border-indigo-400 bg-slate-900'
+              }"
+            >
+              ${tarea.completada ? '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>' : ''}
+            </button>
+
+            <div class="min-w-0 flex-1">
+              <p
+                data-texto-id="${tarea.id}"
+                title="Doble clic para editar rápido (PATCH)"
+                class="text-sm font-medium truncate cursor-text ${tarea.completada ? 'line-through text-slate-500' : 'text-slate-100'}"
+              >
+                ${tarea.texto}
+              </p>
+              <div class="flex items-center gap-2 mt-1">
+                <span class="text-[10px] font-mono-code text-slate-500">#${tarea.id}</span>
+                <span class="text-[10px] px-1.5 py-0.2 rounded border capitalize ${badgesPrioridad[tarea.prioridad] || badgesPrioridad.media}">
+                  ${tarea.prioridad}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button
+              data-accion="editar"
+              data-id="${tarea.id}"
+              class="px-2.5 py-1.5 text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg transition cursor-pointer"
+              title="Abrir editor PATCH / PUT"
+            >
+              Editar
+            </button>
+            <button
+              data-accion="eliminar"
+              data-id="${tarea.id}"
+              class="px-2.5 py-1.5 text-[11px] font-medium bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 rounded-lg transition cursor-pointer"
+              title="Eliminar recurso (DELETE)"
+            >
+              Eliminar
+            </button>
+          </div>
+        `;
+
+        listaTareasEl.appendChild(li);
+      });
+    };
+
+    const registrarEnConsolaNetwork = ({ metodo, url, status, statusText, duracionMs, payloadEnviado, payloadRecibido }) => {
+      totalPeticiones++;
+      contadorPeticionesEl.textContent = `${totalPeticiones} req`;
+
+      const estilosMetodo = {
+        GET: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+        POST: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+        PATCH: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+        PUT: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
+        DELETE: 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+      };
+
+      const esError = status >= 400;
+      const colorStatus = esError ? 'text-rose-400' : 'text-emerald-400';
+      const rutaCorta = url.replace('https://api.servidor-externo.com', '');
+
+      const cardLog = document.createElement('div');
+      cardLog.className = `p-3 rounded-xl border space-y-2 ${
+        esError
+          ? 'bg-rose-950/20 border-rose-500/30'
+          : 'bg-slate-950/80 border-slate-800'
+      }`;
+
+      let bloqueEnviado = '';
+      if (payloadEnviado) {
+        bloqueEnviado = `
+          <div class="text-[11px] text-slate-400">
+            <span class="text-slate-500">Request Body:</span>
+            <span class="text-amber-200 break-all">${JSON.stringify(payloadEnviado)}</span>
+          </div>
+        `;
+      }
+
+      const resumenRespuesta = Array.isArray(payloadRecibido)
+        ? `[Array(${payloadRecibido.length}) de tareas]`
+        : JSON.stringify(payloadRecibido);
+
+      cardLog.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded border text-[10px] font-bold ${estilosMetodo[metodo]}">${metodo}</span>
+            <span class="text-slate-200 font-medium">${rutaCorta}</span>
+          </div>
+          <div class="flex items-center gap-2.5 text-[11px]">
+            <span class="font-semibold ${colorStatus}">${statusText}</span>
+            <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">${duracionMs}ms</span>
+          </div>
+        </div>
+        ${bloqueEnviado}
+        <div class="text-[11px] text-slate-400">
+          <span class="text-slate-500">Response:</span>
+          <span class="${esError ? 'text-rose-300' : 'text-emerald-300/90'} break-all">${resumenRespuesta}</span>
+        </div>
+      `;
+
+      consolaNetworkEl.prepend(cardLog);
+    };
+
+    const actualizarVisorBD = () => {
+      visorDbRemotaEl.textContent = JSON.stringify({
+        endpoint: BASE_URL,
+        totalRegistros: baseDeDatosRemota.length,
+        tareas: baseDeDatosRemota
+      }, null, 2);
+    };
+
+    // =========================================================================
+    // 6. CONTROLES DE ESTADO, LATENCIA Y EVENTOS AUXILIARES
+    // =========================================================================
+    const mostrarCargando = (activo, mensaje = 'Conectando con servidor...') => {
+      if (activo) {
+        textoCargandoEl.textContent = mensaje;
+        bannerCargandoEl.classList.remove('hidden');
+        bannerCargandoEl.classList.add('flex');
+      } else {
+        bannerCargandoEl.classList.add('hidden');
+        bannerCargandoEl.classList.remove('flex');
+      }
+    };
+
+    const mostrarError = (titulo, detalle) => {
+      tituloErrorHttpEl.textContent = titulo;
+      detalleErrorHttpEl.textContent = detalle;
+      bannerErrorEl.classList.remove('hidden');
+    };
+
+    const ocultarError = () => {
+      bannerErrorEl.classList.add('hidden');
+    };
+
+    document.getElementById('btn-cerrar-error').addEventListener('click', ocultarError);
+
+    // Control deslizante de latencia
+    const rangoLatencia = document.getElementById('rango-latencia');
+    const valorLatencia = document.getElementById('valor-latencia');
+    rangoLatencia.addEventListener('input', (e) => {
+      latenciaRedMs = Number(e.target.value);
+      valorLatencia.textContent = `${latenciaRedMs}ms`;
+    });
+
+    // Botón Simular Caída / Restaurar Servidor
+    const btnToggleServidor = document.getElementById('btn-toggle-servidor');
+    const badgeEstadoServidor = document.getElementById('badge-estado-servidor');
+    const ledServidor = document.getElementById('led-servidor');
+    const textoEstadoServidor = document.getElementById('texto-estado-servidor');
+    const textoBtnServidor = document.getElementById('texto-btn-servidor');
+
+    btnToggleServidor.addEventListener('click', () => {
+      servidorEnLinea = !servidorEnLinea;
+      if (servidorEnLinea) {
+        badgeEstadoServidor.className = 'flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border bg-emerald-500/10 border-emerald-500/30 text-emerald-300 transition-colors';
+        ledServidor.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)] animate-pulse';
+        textoEstadoServidor.textContent = 'En línea (200)';
+        textoBtnServidor.textContent = 'Simular Caída (500)';
+        btnToggleServidor.className = 'px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer flex items-center gap-1.5 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border-rose-500/30';
+        ocultarError();
+      } else {
+        badgeEstadoServidor.className = 'flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border bg-rose-500/15 border-rose-500/40 text-rose-300 transition-colors';
+        ledServidor.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.9)]';
+        textoEstadoServidor.textContent = 'Servidor Caído (500)';
+        textoBtnServidor.textContent = 'Restaurar Servidor';
+        btnToggleServidor.className = 'px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer flex items-center gap-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border-emerald-500/40';
+      }
+    });
+
+    // Filtros
+    document.getElementById('contenedor-filtros').addEventListener('click', (e) => {
+      const btn = e.target.closest('.btn-filtro');
+      if (!btn) return;
+      filtroActivo = btn.dataset.filtro;
+
+      document.querySelectorAll('.btn-filtro').forEach(b => {
+        b.className = 'btn-filtro px-3 py-1.5 rounded-lg font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition cursor-pointer';
+      });
+      btn.className = 'btn-filtro px-3 py-1.5 rounded-lg font-medium bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 transition cursor-pointer';
+      renderizarTareas(baseDeDatosRemota);
+    });
+
+    // Botones de consola, sincronización y reinicio de BD
+    document.getElementById('btn-sincronizar').addEventListener('click', obtenerTareas);
+
+    document.getElementById('btn-limpiar-consola').addEventListener('click', () => {
+      consolaNetworkEl.innerHTML = '<div class="text-slate-500 italic">Logs limpiados. Realiza una operación para inspeccionar el tráfico HTTP...</div>';
+    });
+
+    document.getElementById('btn-reiniciar-db').addEventListener('click', () => {
+      baseDeDatosRemota = JSON.parse(JSON.stringify(estadoInicialBD));
+      actualizarVisorBD();
+      if (servidorEnLinea) {
+        obtenerTareas();
+      } else {
+        renderizarTareas(baseDeDatosRemota);
+      }
+    });
+
+    // Inicialización al cargar
+    window.onload = () => {
+      actualizarVisorBD();
+      obtenerTareas();
+    };
+  </script>
 </body>
 </html>
